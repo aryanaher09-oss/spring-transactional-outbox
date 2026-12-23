@@ -1,11 +1,15 @@
 package io.github.outbox.order.e2e;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+
+
 
 /**
  * A thin HTTP client over the order API, answering every status instead of throwing on 4xx and 5xx.
@@ -64,6 +68,15 @@ final class OrderApi {
 
     Response dlqCount() {
         return send(client.get().uri("/api/outbox-dlq/events/count").retrieve().toEntity(String.class));
+    }
+
+    Response retryDlqEvent(String id) {
+        return send(client.patch()
+                .uri("/api/outbox-dlq/events/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"status\":\"TO_RETRY\"}")
+                .retrieve()
+                .toEntity(String.class));
     }
 
     Response health(String path) {

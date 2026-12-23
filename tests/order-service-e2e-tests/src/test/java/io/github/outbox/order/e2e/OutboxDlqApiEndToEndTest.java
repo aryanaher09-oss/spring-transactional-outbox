@@ -1,13 +1,21 @@
 package io.github.outbox.order.e2e;
 
-import io.github.outbox.order.e2e.OrderApi.Response;
+import java.time.Instant;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import io.github.outbox.contract.OrderCreatedEvent;
+import io.github.outbox.contract.OrderEventTypes;
+import io.github.outbox.order.e2e.OrderApi.Response;
+import io.github.outbox.order.e2e.OrderEventsProbe.PublishedEvent;
 
 class OutboxDlqApiEndToEndTest extends OrderServiceEndToEndTestBase {
+
+    private final OutboxDlqTable dlqTable = new OutboxDlqTable();
 
     OutboxDlqApiEndToEndTest(@LocalServerPort int port) {
         super(port);
@@ -22,5 +30,65 @@ class OutboxDlqApiEndToEndTest extends OrderServiceEndToEndTestBase {
         // then
         assertThat(count.status()).as(count.body()).isEqualTo(200);
         assertThat(count.json().isNumber()).as(count.body()).isTrue();
+    }
+
+    @Test
+    @DisplayName("E2E PATCH /outbox-dlq/events/{id} when status is TO_RETRY should publish the event once")
+    void retry_whenEventIsMovedToRetry_shouldPublishItOnce() {
+        // given
+        UUID eventId = UUID.randomUUID();
+        long orderId = newCustomerId();
+        long customerId = newCustomerId();
+
+        String payload = """
+                {
+                    "orderId": %d,
+                    "customerId": %d,
+                    "lines": [
+                        {
+                            "productId": "sku-1",
+                            "quantity": 2,
+                            "price": 10.50
+                        }
+                    ],
+                    "total": 21.00,
+                    "occurredAt": "%s",
+                    "correlationId": "e2e-dlq-retry",
+                    "traceParent": null
+                }
+                """.formatted(orderId, customerId, Instant.now());
+
+        dlqTable.insert(
+                eventId,
+                OrderEventTypes.ORDER_CREATED,
+                OrderCreatedEvent.class.getName(),
+                payload
+        );
+
+        // when
+        Response retried = api.retryDlqEvent(eventId.toString());
+
+        // then
+        assertThat(retried.status()).isEqualTo(204);
+
+        Waits.awaitDelivery().until(() ->
+                events.events(OrderEventTypes.ORDER_CREATED, "orderId", orderId).size() == 1
+        );
+
+        Waits.awaitQuiet().until(() ->
+                events.events(OrderEventTypes.ORDER_CREATED, "orderId", orderId).size() == 1
+        );
+
+        PublishedEvent published = events
+                .events(OrderEventTypes.ORDER_CREATED, "orderId", orderId)
+                .getFirst();
+
+        assertThat(published.headers().get("oncebox_event_id"))
+                .isEqualTo(eventId.toString());
+
+        assertThat(published.payload().get("orderId").asLong())
+                .isEqualTo(orderId);
+
+        assertThat(dlqTable.exists(eventId)).isFalse();
     }
 }
