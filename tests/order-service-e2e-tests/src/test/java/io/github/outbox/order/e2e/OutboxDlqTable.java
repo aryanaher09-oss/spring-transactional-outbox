@@ -1,4 +1,3 @@
-
 package io.github.outbox.order.e2e;
 
 import java.util.UUID;
@@ -21,14 +20,11 @@ final class OutboxDlqTable {
     void insert(UUID id, String eventType, String payloadType, String payload) {
         jdbc.sql("""
                 INSERT INTO outbox_dlq_events (
-                    id, status, dlq_status, event_type, payload_type,
-                    payload, retry_count, next_retry_at,
-                    created_at, updated_at, moved_at
-                )
-                VALUES (
-                    :id, 'FAILED', 'MOVED', :eventType, :payloadType,
-                    :payload, 0, clock_timestamp(),
-                    clock_timestamp(), clock_timestamp(), clock_timestamp()
+                    id, status, dlq_status, event_type, payload_type, payload,
+                    retry_count, next_retry_at, created_at, updated_at
+                ) VALUES (
+                    :id, 'FAILED', 'MOVED', :eventType, :payloadType, :payload,
+                    3, now(), now(), now()
                 )
                 """)
                 .param("id", id)
@@ -38,14 +34,16 @@ final class OutboxDlqTable {
                 .update();
     }
 
+    void insertMovedEvent(UUID id, String eventType, String payloadType, String payload) {
+        insert(id, eventType, payloadType, payload);
+    }
+
     boolean exists(UUID id) {
-        return jdbc.sql("""
-                SELECT EXISTS (
-                    SELECT 1 FROM outbox_dlq_events WHERE id = :id
-                )
-                """)
-                .param("id", id)
-                .query(Boolean.class)
-                .single();
+        return Boolean.TRUE.equals(
+                jdbc.sql("SELECT EXISTS(SELECT 1 FROM outbox_dlq_events WHERE id = :id)")
+                        .param("id", id)
+                        .query(Boolean.class)
+                        .single()
+        );
     }
 }

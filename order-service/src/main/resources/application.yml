@@ -41,9 +41,10 @@ app:
     health-timeout: 3s
   outbox:
     health:
-      # older than this the service reports OUT_OF_SERVICE: publishing falls behind the writes, so a load balancer
-      # should send traffic elsewhere
+      # older than this the service reports OUT_OF_SERVICE for alerting; it remains ready to accept orders
+      # while Kafka is unavailable
       max-pending-age: 5m
+
       # older than this the service reports DOWN: a send hangs and the event is neither published nor retried.
       # 135s is oncebox's 90s emergency timeout with half again as much room, so a send that ends through the
       # timeout is not reported as stuck, and it stays well below
@@ -66,8 +67,14 @@ app:
       # at most as many orders created at once as there are database connections
       max-concurrent: ${ORDER_BULKHEAD_MAX_CONCURRENT:20}
       max-wait: ${ORDER_BULKHEAD_MAX_WAIT:100ms}
+  admin:
+    redelivery:
+      # Off by default. Turn on only in local or test environments: the endpoint bypasses the outbox on purpose.
+      enabled: ${ADMIN_REDELIVERY_ENABLED:false}
 
 oncebox:
+  schema:
+    mode: liquibase
   # stuck recovery, cleanup and three DLQ jobs, plus one poller per event type
   thread-pool-size: 7
   outbox:
@@ -137,7 +144,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,prometheus
+        include: health,prometheus,info
   metrics:
     tags:
       application: ${spring.application.name}

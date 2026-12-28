@@ -1,15 +1,15 @@
+
 package io.github.outbox.order.e2e;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
-
-
+import java.util.UUID;
 
 /**
  * A thin HTTP client over the order API, answering every status instead of throwing on 4xx and 5xx.
@@ -71,10 +71,14 @@ final class OrderApi {
     }
 
     Response retryDlqEvent(String id) {
+        return dlqUpdateStatus(UUID.fromString(id), "TO_RETRY");
+    }
+
+    Response dlqUpdateStatus(UUID id, String status) {
         return send(client.patch()
                 .uri("/api/outbox-dlq/events/{id}", id)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body("{\"status\":\"TO_RETRY\"}")
+                .body("{\"status\": \"%s\"}".formatted(status))
                 .retrieve()
                 .toEntity(String.class));
     }
@@ -90,8 +94,9 @@ final class OrderApi {
 
     private Response send(ResponseEntity<String> entity) {
         try {
-            JsonNode body = entity.getBody() == null ? null : mapper.readTree(entity.getBody());
-            return new Response(entity.getStatusCode().value(), entity.getHeaders(), body, entity.getBody());
+            String raw = entity.getBody();
+            JsonNode body = raw == null || raw.isBlank() ? null : mapper.readTree(raw);
+            return new Response(entity.getStatusCode().value(), entity.getHeaders(), body, raw);
         } catch (Exception e) {
             throw new IllegalStateException("Unreadable response body: " + entity.getBody(), e);
         }

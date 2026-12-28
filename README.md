@@ -1,5 +1,5 @@
 <div align="center">
-  
+
 # 📤 Spring Boot Transactional Outbox
 
 ### The order is committed, so the event goes out. Delivered twice, handled once.
@@ -10,7 +10,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
 [![Kafka](https://img.shields.io/badge/Kafka-at--least--once-black?logo=apachekafka)](https://kafka.apache.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-outbox%20%26%20inbox-336791?logo=postgresql)](https://www.postgresql.org/)
-[![Built on oncebox](https://img.shields.io/badge/built%20on-oncebox%202.0.0-6f42c1)](https://github.com/dmitriy-iliyov/oncebox)
+[![Built on oncebox](https://img.shields.io/badge/built%20on-oncebox%202.0.1-6f42c1)](https://github.com/dmitriy-iliyov/oncebox)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
 </div>
@@ -25,7 +25,7 @@ into a **transactional outbox** in the same transaction as the order, and a poll
 retrying until it gets through. On the other side, the notification service records every consumed event id in a
 **transactional inbox**, so the redeliveries that at-least-once delivery brings with it are recognised and skipped.
 
-> **Built on [oncebox](https://github.com/dmitriy-iliyov/oncebox) `2.0.0`**
+> **Built on [oncebox](https://github.com/dmitriy-iliyov/oncebox) `2.0.1`**
 > for Spring Boot: polling publication to Kafka or RabbitMQ with per-type retries, backoff, stuck recovery and a DLQ,
 > and idempotent consumption through an inbox. The outbox in `order-service` and the inbox in `notification-service`
 > both run on the `oncebox-starter`.
@@ -215,6 +215,8 @@ files of that version as an archive, so the stack runs without cloning the repos
 | order-service Swagger UI | http://localhost:8180/swagger-ui.html |
 | notification-service | http://localhost:8181 |
 
+Both services expose `/actuator/info` with the artifact, version and build time. Builds from a Git checkout also report the branch, abbreviated commit ID and commit time. Images built with the Dockerfiles report build metadata only.
+
 **1. Place an order:**
 
 ```bash
@@ -317,6 +319,13 @@ these ports. `docker compose down -v` stops the infrastructure and removes its d
 Send the last `order-created` event to Kafka **once more, under its original id** - exactly what a lost
 acknowledgement or a consumer restart would do. Processed events stay in `outbox_events` until the clean-up, so the id and
 payload are still there:
+
+```bash
+# with the admin redelivery switch on (ADMIN_REDELIVERY_ENABLED=true), resend a stored outbox event by its id
+curl -X POST http://localhost:8180/api/v1/admin/outbox-events/<event-id>/redeliver
+```
+
+Or reproduce it manually against Kafka:
 
 ```bash
 EVENT=$(docker compose -f docker/compose.servlet.yml exec -T orders-db psql -U orders -d orders -Atc \
